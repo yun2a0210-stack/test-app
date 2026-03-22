@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>テトリス</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -10,18 +10,57 @@
     body {
       background: #1a1a2e;
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
       min-height: 100vh;
       font-family: 'Helvetica Neue', Arial, sans-serif;
       color: white;
+      overflow-x: hidden;
+      padding-bottom: 16px;
     }
 
+    /* ===== PC レイアウト ===== */
     .wrapper {
       display: flex;
-      gap: 24px;
+      gap: 20px;
       align-items: flex-start;
+      padding: 16px;
     }
+
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 130px;
+    }
+
+    .controls { display: block; }
+
+    /* ===== スマホ レイアウト ===== */
+    @media (max-width: 480px) {
+      .wrapper {
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 8px 0;
+      }
+      .side {
+        flex-direction: row;
+        flex-wrap: wrap;
+        width: 100%;
+        gap: 6px;
+      }
+      .side .panel:not(#panel-next):not(#panel-start) {
+        flex: 1;
+        min-width: 70px;
+      }
+      #panel-next { display: none; }   /* NEXTはスマホ非表示 */
+      #panel-start { width: 100%; }
+      .controls { display: none; }     /* キー説明は非表示 */
+    }
+
+    /* ===== ゲームエリア ===== */
+    .game-area { position: relative; }
 
     canvas {
       border: 2px solid #444;
@@ -29,30 +68,24 @@
       display: block;
     }
 
-    .side {
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-      width: 140px;
-    }
-
+    /* ===== サイドパネル ===== */
     .panel {
       background: #16213e;
       border: 1px solid #333;
       border-radius: 8px;
-      padding: 16px;
+      padding: 12px;
     }
 
     .panel h3 {
-      font-size: 11px;
+      font-size: 10px;
       letter-spacing: 1px;
       color: #888;
       text-transform: uppercase;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .panel .value {
-      font-size: 28px;
+      font-size: 26px;
       font-weight: bold;
       color: #e0e0ff;
     }
@@ -64,14 +97,11 @@
     }
 
     .controls {
-      font-size: 12px;
+      font-size: 11px;
       color: #666;
-      line-height: 1.8;
+      line-height: 1.9;
     }
-
-    .controls span {
-      color: #aaa;
-    }
+    .controls span { color: #aaa; }
 
     #btn-start {
       width: 100%;
@@ -84,10 +114,11 @@
       font-weight: bold;
       cursor: pointer;
       transition: background 0.15s;
+      touch-action: manipulation;
     }
+    #btn-start:hover, #btn-start:active { background: #7c8ef0; }
 
-    #btn-start:hover { background: #7c8ef0; }
-
+    /* ===== オーバーレイ ===== */
     #overlay {
       position: absolute;
       display: flex;
@@ -95,36 +126,75 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      background: rgba(0,0,0,0.75);
+      background: rgba(0,0,0,0.78);
       border-radius: 4px;
       pointer-events: none;
     }
+    #overlay h2 { font-size: 22px; color: #fff; }
+    #overlay p  { font-size: 14px; color: #aaa; }
 
-    #overlay h2 {
-      font-size: 22px;
-      color: #fff;
+    /* ===== タッチ操作ボタン ===== */
+    .touch-controls {
+      display: none;
+      width: 100%;
+      max-width: 320px;
+      padding: 12px 8px 4px;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
     }
 
-    #overlay p {
-      font-size: 14px;
-      color: #aaa;
+    /* スマホ or タッチデバイスで表示 */
+    @media (max-width: 480px)  { .touch-controls { display: flex; } }
+    @media (hover: none)       { .touch-controls { display: flex; } }
+
+    .touch-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
     }
 
-    .game-area {
-      position: relative;
+    .touch-btn {
+      width: 70px;
+      height: 60px;
+      background: #16213e;
+      border: 2px solid #444;
+      border-radius: 12px;
+      color: white;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      transition: background 0.08s, transform 0.08s;
+    }
+    .touch-btn:active {
+      background: #667eea;
+      transform: scale(0.93);
+    }
+    .touch-btn.wide {
+      width: 150px;
+      font-size: 18px;
+      gap: 6px;
     }
   </style>
 </head>
 <body>
+
 <div class="wrapper">
+  <!-- ゲームボード -->
   <div class="game-area">
-    <canvas id="board" width="240" height="480"></canvas>
+    <canvas id="board"></canvas>
     <div id="overlay">
       <h2 id="overlay-title">テトリス</h2>
-      <p id="overlay-msg">スタートを押してください</p>
+      <p  id="overlay-msg">スタートを押してください</p>
     </div>
   </div>
 
+  <!-- サイドパネル -->
   <div class="side">
     <div class="panel">
       <h3>スコア</h3>
@@ -138,14 +208,16 @@
       <h3>ライン</h3>
       <div class="value" id="lines">0</div>
     </div>
-    <div class="panel">
+    <div class="panel" id="panel-next">
       <h3>NEXT</h3>
-      <canvas id="next-canvas" width="100" height="80"></canvas>
+      <canvas id="next-canvas" width="80" height="64"></canvas>
     </div>
-    <button id="btn-start">スタート</button>
+    <div id="panel-start">
+      <button id="btn-start">スタート</button>
+    </div>
     <div class="controls panel">
       <h3>操作方法</h3>
-      <span>←→</span> 移動<br>
+      <span>← →</span> 移動<br>
       <span>↑</span> 回転<br>
       <span>↓</span> 落下<br>
       <span>Space</span> 即落下<br>
@@ -154,25 +226,48 @@
   </div>
 </div>
 
-<script>
-const COLS = 10, ROWS = 20, SIZE = 24;
-const COLORS = ['', '#FF4757','#FFA502','#FFDD57','#2ED573','#1E90FF','#8A2BE2','#FF6B81'];
+<!-- タッチ操作ボタン（スマホ用） -->
+<div class="touch-controls">
+  <div class="touch-row">
+    <div class="touch-btn" id="tb-rotate">↻</div>
+  </div>
+  <div class="touch-row">
+    <div class="touch-btn" id="tb-left">◀</div>
+    <div class="touch-btn" id="tb-down">▼</div>
+    <div class="touch-btn" id="tb-right">▶</div>
+  </div>
+  <div class="touch-row">
+    <div class="touch-btn wide" id="tb-drop">⬇ 即落下</div>
+  </div>
+</div>
 
-const SHAPES = [
-  [],
-  [[1,1,1,1]],                        // I
-  [[2,0],[2,0],[2,2]],                 // J
-  [[0,3],[0,3],[3,3]],                 // L
-  [[4,4],[4,4]],                       // O
-  [[0,5,5],[5,5,0]],                   // S
-  [[6,6,0],[0,6,6]],                   // Z
-  [[0,7,0],[7,7,7]],                   // T
-];
+<script>
+// ===== 画面サイズに応じてブロックサイズを決定 =====
+const COLS = 10, ROWS = 20;
+const isMobile = window.innerWidth <= 480;
+const SIZE = isMobile
+  ? Math.floor((window.innerWidth - 16) / COLS)  // スマホ: 画面幅に合わせる
+  : 24;                                           // PC: 固定24px
 
 const canvas  = document.getElementById('board');
+canvas.width  = COLS * SIZE;
+canvas.height = ROWS * SIZE;
 const ctx     = canvas.getContext('2d');
+
 const nextCvs = document.getElementById('next-canvas');
 const nCtx    = nextCvs.getContext('2d');
+
+const COLORS = ['','#FF4757','#FFA502','#FFDD57','#2ED573','#1E90FF','#8A2BE2','#FF6B81'];
+const SHAPES = [
+  [],
+  [[1,1,1,1]],
+  [[2,0],[2,0],[2,2]],
+  [[0,3],[0,3],[3,3]],
+  [[4,4],[4,4]],
+  [[0,5,5],[5,5,0]],
+  [[6,6,0],[0,6,6]],
+  [[0,7,0],[7,7,7]],
+];
 
 let board, piece, nextPiece, score, level, lines, gameLoop, state;
 
@@ -208,9 +303,7 @@ function collides(p, dx=0, dy=0, shape=p.shape) {
 
 function merge() {
   piece.shape.forEach((row, r) =>
-    row.forEach((v, c) => {
-      if (v) board[piece.y + r][piece.x + c] = v;
-    })
+    row.forEach((v, c) => { if (v) board[piece.y+r][piece.x+c] = v; })
   );
 }
 
@@ -220,16 +313,16 @@ function clearLines() {
     if (board[r].every(v => v)) {
       board.splice(r, 1);
       board.unshift(Array(COLS).fill(0));
-      cleared++;
-      r++;
+      cleared++; r++;
     }
   }
   if (cleared) {
-    const pts = [0, 100, 300, 500, 800];
+    const pts = [0,100,300,500,800];
     score += (pts[cleared] || 800) * level;
     lines += cleared;
     level = Math.floor(lines / 10) + 1;
     updateUI();
+    restartLoop();
   }
 }
 
@@ -242,14 +335,14 @@ function updateUI() {
 function drawBlock(c, x, y, size, context) {
   if (!c) return;
   context.fillStyle = COLORS[c];
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+  context.fillRect(x*size+1, y*size+1, size-2, size-2);
   context.fillStyle = 'rgba(255,255,255,0.2)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+  context.fillRect(x*size+1, y*size+1, size-2, 4);
 }
 
 function ghostY() {
   let dy = 0;
-  while (!collides(piece, 0, dy + 1)) dy++;
+  while (!collides(piece, 0, dy+1)) dy++;
   return piece.y + dy;
 }
 
@@ -257,47 +350,39 @@ function draw() {
   ctx.fillStyle = '#0f0f1a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // grid
   ctx.strokeStyle = '#1e1e3a';
   ctx.lineWidth = 0.5;
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      ctx.strokeRect(c * SIZE, r * SIZE, SIZE, SIZE);
-    }
-  }
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      ctx.strokeRect(c*SIZE, r*SIZE, SIZE, SIZE);
 
-  // board
   board.forEach((row, r) => row.forEach((v, c) => drawBlock(v, c, r, SIZE, ctx)));
 
-  // ghost
   const gy = ghostY();
   piece.shape.forEach((row, r) =>
     row.forEach((v, c) => {
-      if (v && gy + r !== piece.y + r) {
+      if (v && gy+r !== piece.y+r) {
         ctx.fillStyle = 'rgba(255,255,255,0.1)';
-        ctx.fillRect((piece.x + c) * SIZE + 1, (gy + r) * SIZE + 1, SIZE - 2, SIZE - 2);
+        ctx.fillRect((piece.x+c)*SIZE+1, (gy+r)*SIZE+1, SIZE-2, SIZE-2);
       }
     })
   );
 
-  // active piece
   piece.shape.forEach((row, r) =>
-    row.forEach((v, c) => {
-      if (v) drawBlock(v, piece.x + c, piece.y + r, SIZE, ctx);
-    })
+    row.forEach((v, c) => { if (v) drawBlock(v, piece.x+c, piece.y+r, SIZE, ctx); })
   );
 
-  // next
-  nCtx.fillStyle = '#16213e';
-  nCtx.fillRect(0, 0, nextCvs.width, nextCvs.height);
-  const ns = nextPiece.shape;
-  const ox = Math.floor((5 - ns[0].length) / 2);
-  const oy = Math.floor((4 - ns.length) / 2);
-  ns.forEach((row, r) =>
-    row.forEach((v, c) => {
-      if (v) drawBlock(v, ox + c, oy + r, 20, nCtx);
-    })
-  );
+  // NEXT プレビュー（PC のみ）
+  if (!isMobile) {
+    nCtx.fillStyle = '#16213e';
+    nCtx.fillRect(0, 0, nextCvs.width, nextCvs.height);
+    const ns = nextPiece.shape;
+    const ox = Math.floor((4 - ns[0].length) / 2);
+    const oy = Math.floor((4 - ns.length) / 2);
+    ns.forEach((row, r) =>
+      row.forEach((v, c) => { if (v) drawBlock(v, ox+c, oy+r, 20, nCtx); })
+    );
+  }
 }
 
 function step() {
@@ -313,105 +398,113 @@ function step() {
   draw();
 }
 
+function showOverlay(title, msg) {
+  const o = document.getElementById('overlay');
+  document.getElementById('overlay-title').textContent = title;
+  document.getElementById('overlay-msg').textContent   = msg;
+  o.style.display = 'flex';
+  o.style.width   = canvas.offsetWidth  + 'px';
+  o.style.height  = canvas.offsetHeight + 'px';
+  o.style.top     = canvas.offsetTop    + 'px';
+  o.style.left    = canvas.offsetLeft   + 'px';
+}
+
 function gameOver() {
   state = 'over';
   clearInterval(gameLoop);
-  const overlay = document.getElementById('overlay');
-  document.getElementById('overlay-title').textContent = 'ゲームオーバー';
-  document.getElementById('overlay-msg').textContent = `スコア: ${score}`;
-  overlay.style.display = 'flex';
-  overlay.style.width  = canvas.offsetWidth  + 'px';
-  overlay.style.height = canvas.offsetHeight + 'px';
-  overlay.style.top    = canvas.offsetTop + 'px';
-  overlay.style.left   = canvas.offsetLeft + 'px';
+  showOverlay('ゲームオーバー', `スコア: ${score}`);
 }
 
 function startGame() {
-  board      = emptyBoard();
-  score      = 0; level = 1; lines = 0;
-  piece      = randomPiece();
-  nextPiece  = randomPiece();
-  state      = 'playing';
+  board     = emptyBoard();
+  score     = 0; level = 1; lines = 0;
+  piece     = randomPiece();
+  nextPiece = randomPiece();
+  state     = 'playing';
   document.getElementById('overlay').style.display = 'none';
   clearInterval(gameLoop);
   updateUI();
-  gameLoop = setInterval(step, Math.max(100, 800 - (level - 1) * 70));
+  gameLoop = setInterval(step, Math.max(100, 800 - (level-1)*70));
   draw();
 }
 
-// re-start loop when level changes
 function restartLoop() {
   clearInterval(gameLoop);
-  gameLoop = setInterval(step, Math.max(100, 800 - (level - 1) * 70));
+  gameLoop = setInterval(step, Math.max(100, 800 - (level-1)*70));
 }
 
-// watch level changes
-let prevLevel = 1;
-const origUpdateUI = updateUI;
-
+// ===== キーボード操作 =====
 document.getElementById('btn-start').addEventListener('click', startGame);
 
 document.addEventListener('keydown', e => {
-  if (state !== 'playing') return;
-
   if (e.key === 'p' || e.key === 'P') {
     if (state === 'playing') {
       state = 'paused';
       clearInterval(gameLoop);
-      const overlay = document.getElementById('overlay');
-      document.getElementById('overlay-title').textContent = '一時停止';
-      document.getElementById('overlay-msg').textContent = 'Pキーで再開';
-      overlay.style.display = 'flex';
-      overlay.style.width  = canvas.offsetWidth  + 'px';
-      overlay.style.height = canvas.offsetHeight + 'px';
-      overlay.style.top    = canvas.offsetTop + 'px';
-      overlay.style.left   = canvas.offsetLeft + 'px';
+      showOverlay('一時停止', 'Pキーで再開');
+    } else if (state === 'paused') {
+      state = 'playing';
+      document.getElementById('overlay').style.display = 'none';
+      gameLoop = setInterval(step, Math.max(100, 800 - (level-1)*70));
     }
     return;
   }
-
+  if (state !== 'playing') return;
   switch (e.key) {
     case 'ArrowLeft':
-      if (!collides(piece, -1)) { piece.x--; draw(); }
-      break;
+      if (!collides(piece,-1)) { piece.x--; draw(); } break;
     case 'ArrowRight':
-      if (!collides(piece, 1))  { piece.x++; draw(); }
-      break;
+      if (!collides(piece, 1)) { piece.x++; draw(); } break;
     case 'ArrowDown':
-      if (!collides(piece, 0, 1)) { piece.y++; score++; updateUI(); draw(); }
-      break;
+      if (!collides(piece,0,1)) { piece.y++; score++; updateUI(); draw(); } break;
     case 'ArrowUp': {
       const r = rotate(piece.shape);
-      if (!collides(piece, 0, 0, r)) { piece.shape = r; draw(); }
+      if (!collides(piece,0,0,r)) { piece.shape = r; draw(); }
       break;
     }
     case ' ':
       e.preventDefault();
-      while (!collides(piece, 0, 1)) { piece.y++; score += 2; }
-      updateUI();
-      step();
-      break;
+      while (!collides(piece,0,1)) { piece.y++; score+=2; }
+      updateUI(); step(); break;
   }
 });
 
-document.addEventListener('keydown', e => {
-  if (e.key === 'P' || e.key === 'p') {
-    if (state === 'paused') {
-      state = 'playing';
-      document.getElementById('overlay').style.display = 'none';
-      gameLoop = setInterval(step, Math.max(100, 800 - (level - 1) * 70));
-    }
-  }
+// ===== タッチボタン =====
+function addTouchBtn(id, action, repeat=false) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  let iv = null;
+  const start = e => {
+    e.preventDefault();
+    action();
+    if (repeat) iv = setInterval(action, 110);
+  };
+  const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
+  btn.addEventListener('touchstart',  start, { passive: false });
+  btn.addEventListener('touchend',    stop);
+  btn.addEventListener('touchcancel', stop);
+  btn.addEventListener('mousedown',   start);
+  btn.addEventListener('mouseup',     stop);
+  btn.addEventListener('mouseleave',  stop);
+}
+
+addTouchBtn('tb-left',   () => { if (state==='playing' && !collides(piece,-1)) { piece.x--; draw(); } }, true);
+addTouchBtn('tb-right',  () => { if (state==='playing' && !collides(piece, 1)) { piece.x++; draw(); } }, true);
+addTouchBtn('tb-down',   () => { if (state==='playing' && !collides(piece,0,1)) { piece.y++; score++; updateUI(); draw(); } }, true);
+addTouchBtn('tb-rotate', () => {
+  if (state !== 'playing') return;
+  const r = rotate(piece.shape);
+  if (!collides(piece,0,0,r)) { piece.shape = r; draw(); }
+});
+addTouchBtn('tb-drop', () => {
+  if (state !== 'playing') return;
+  while (!collides(piece,0,1)) { piece.y++; score+=2; }
+  updateUI(); step();
 });
 
-// Initial overlay sizing
+// ===== 初期オーバーレイ =====
 window.addEventListener('load', () => {
-  const overlay = document.getElementById('overlay');
-  overlay.style.display = 'flex';
-  overlay.style.width  = canvas.offsetWidth  + 'px';
-  overlay.style.height = canvas.offsetHeight + 'px';
-  overlay.style.top    = canvas.offsetTop + 'px';
-  overlay.style.left   = canvas.offsetLeft + 'px';
+  showOverlay('テトリス', 'スタートを押してください');
 });
 </script>
 </body>
