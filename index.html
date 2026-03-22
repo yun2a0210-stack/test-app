@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>テトリス</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #1a1a2e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      color: white;
+    }
+
+    .wrapper {
+      display: flex;
+      gap: 24px;
+      align-items: flex-start;
+    }
+
+    canvas {
+      border: 2px solid #444;
+      border-radius: 4px;
+      display: block;
+    }
+
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      width: 140px;
+    }
+
+    .panel {
+      background: #16213e;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .panel h3 {
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: #888;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .panel .value {
+      font-size: 28px;
+      font-weight: bold;
+      color: #e0e0ff;
+    }
+
+    #next-canvas {
+      border: none;
+      margin: 0 auto;
+      display: block;
+    }
+
+    .controls {
+      font-size: 12px;
+      color: #666;
+      line-height: 1.8;
+    }
+
+    .controls span {
+      color: #aaa;
+    }
+
+    #btn-start {
+      width: 100%;
+      padding: 10px;
+      background: #667eea;
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    #btn-start:hover { background: #7c8ef0; }
+
+    #overlay {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(0,0,0,0.75);
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    #overlay h2 {
+      font-size: 22px;
+      color: #fff;
+    }
+
+    #overlay p {
+      font-size: 14px;
+      color: #aaa;
+    }
+
+    .game-area {
+      position: relative;
+    }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="game-area">
+    <canvas id="board" width="240" height="480"></canvas>
+    <div id="overlay">
+      <h2 id="overlay-title">テトリス</h2>
+      <p id="overlay-msg">スタートを押してください</p>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="panel">
+      <h3>スコア</h3>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="panel">
+      <h3>レベル</h3>
+      <div class="value" id="level">1</div>
+    </div>
+    <div class="panel">
+      <h3>ライン</h3>
+      <div class="value" id="lines">0</div>
+    </div>
+    <div class="panel">
+      <h3>NEXT</h3>
+      <canvas id="next-canvas" width="100" height="80"></canvas>
+    </div>
+    <button id="btn-start">スタート</button>
+    <div class="controls panel">
+      <h3>操作方法</h3>
+      <span>←→</span> 移動<br>
+      <span>↑</span> 回転<br>
+      <span>↓</span> 落下<br>
+      <span>Space</span> 即落下<br>
+      <span>P</span> 一時停止
+    </div>
+  </div>
+</div>
+
+<script>
+const COLS = 10, ROWS = 20, SIZE = 24;
+const COLORS = ['', '#FF4757','#FFA502','#FFDD57','#2ED573','#1E90FF','#8A2BE2','#FF6B81'];
+
+const SHAPES = [
+  [],
+  [[1,1,1,1]],                        // I
+  [[2,0],[2,0],[2,2]],                 // J
+  [[0,3],[0,3],[3,3]],                 // L
+  [[4,4],[4,4]],                       // O
+  [[0,5,5],[5,5,0]],                   // S
+  [[6,6,0],[0,6,6]],                   // Z
+  [[0,7,0],[7,7,7]],                   // T
+];
+
+const canvas  = document.getElementById('board');
+const ctx     = canvas.getContext('2d');
+const nextCvs = document.getElementById('next-canvas');
+const nCtx    = nextCvs.getContext('2d');
+
+let board, piece, nextPiece, score, level, lines, gameLoop, state;
+
+function emptyBoard() {
+  return Array.from({length: ROWS}, () => Array(COLS).fill(0));
+}
+
+function randomPiece() {
+  const id = Math.floor(Math.random() * 7) + 1;
+  const shape = SHAPES[id].map(r => [...r]);
+  return { id, shape, x: Math.floor(COLS/2) - Math.ceil(shape[0].length/2), y: 0 };
+}
+
+function rotate(shape) {
+  const rows = shape.length, cols = shape[0].length;
+  const out = Array.from({length: cols}, () => Array(rows).fill(0));
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      out[c][rows - 1 - r] = shape[r][c];
+  return out;
+}
+
+function collides(p, dx=0, dy=0, shape=p.shape) {
+  for (let r = 0; r < shape.length; r++)
+    for (let c = 0; c < shape[r].length; c++)
+      if (shape[r][c]) {
+        const nx = p.x + c + dx, ny = p.y + r + dy;
+        if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+        if (ny >= 0 && board[ny][nx]) return true;
+      }
+  return false;
+}
+
+function merge() {
+  piece.shape.forEach((row, r) =>
+    row.forEach((v, c) => {
+      if (v) board[piece.y + r][piece.x + c] = v;
+    })
+  );
+}
+
+function clearLines() {
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r].every(v => v)) {
+      board.splice(r, 1);
+      board.unshift(Array(COLS).fill(0));
+      cleared++;
+      r++;
+    }
+  }
+  if (cleared) {
+    const pts = [0, 100, 300, 500, 800];
+    score += (pts[cleared] || 800) * level;
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+    updateUI();
+  }
+}
+
+function updateUI() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('level').textContent = level;
+  document.getElementById('lines').textContent = lines;
+}
+
+function drawBlock(c, x, y, size, context) {
+  if (!c) return;
+  context.fillStyle = COLORS[c];
+  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+  context.fillStyle = 'rgba(255,255,255,0.2)';
+  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+}
+
+function ghostY() {
+  let dy = 0;
+  while (!collides(piece, 0, dy + 1)) dy++;
+  return piece.y + dy;
+}
+
+function draw() {
+  ctx.fillStyle = '#0f0f1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // grid
+  ctx.strokeStyle = '#1e1e3a';
+  ctx.lineWidth = 0.5;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      ctx.strokeRect(c * SIZE, r * SIZE, SIZE, SIZE);
+    }
+  }
+
+  // board
+  board.forEach((row, r) => row.forEach((v, c) => drawBlock(v, c, r, SIZE, ctx)));
+
+  // ghost
+  const gy = ghostY();
+  piece.shape.forEach((row, r) =>
+    row.forEach((v, c) => {
+      if (v && gy + r !== piece.y + r) {
+        ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        ctx.fillRect((piece.x + c) * SIZE + 1, (gy + r) * SIZE + 1, SIZE - 2, SIZE - 2);
+      }
+    })
+  );
+
+  // active piece
+  piece.shape.forEach((row, r) =>
+    row.forEach((v, c) => {
+      if (v) drawBlock(v, piece.x + c, piece.y + r, SIZE, ctx);
+    })
+  );
+
+  // next
+  nCtx.fillStyle = '#16213e';
+  nCtx.fillRect(0, 0, nextCvs.width, nextCvs.height);
+  const ns = nextPiece.shape;
+  const ox = Math.floor((5 - ns[0].length) / 2);
+  const oy = Math.floor((4 - ns.length) / 2);
+  ns.forEach((row, r) =>
+    row.forEach((v, c) => {
+      if (v) drawBlock(v, ox + c, oy + r, 20, nCtx);
+    })
+  );
+}
+
+function step() {
+  if (collides(piece, 0, 1)) {
+    merge();
+    clearLines();
+    piece = nextPiece;
+    nextPiece = randomPiece();
+    if (collides(piece)) { gameOver(); return; }
+  } else {
+    piece.y++;
+  }
+  draw();
+}
+
+function gameOver() {
+  state = 'over';
+  clearInterval(gameLoop);
+  const overlay = document.getElementById('overlay');
+  document.getElementById('overlay-title').textContent = 'ゲームオーバー';
+  document.getElementById('overlay-msg').textContent = `スコア: ${score}`;
+  overlay.style.display = 'flex';
+  overlay.style.width  = canvas.offsetWidth  + 'px';
+  overlay.style.height = canvas.offsetHeight + 'px';
+  overlay.style.top    = canvas.offsetTop + 'px';
+  overlay.style.left   = canvas.offsetLeft + 'px';
+}
+
+function startGame() {
+  board      = emptyBoard();
+  score      = 0; level = 1; lines = 0;
+  piece      = randomPiece();
+  nextPiece  = randomPiece();
+  state      = 'playing';
+  document.getElementById('overlay').style.display = 'none';
+  clearInterval(gameLoop);
+  updateUI();
+  gameLoop = setInterval(step, Math.max(100, 800 - (level - 1) * 70));
+  draw();
+}
+
+// re-start loop when level changes
+function restartLoop() {
+  clearInterval(gameLoop);
+  gameLoop = setInterval(step, Math.max(100, 800 - (level - 1) * 70));
+}
+
+// watch level changes
+let prevLevel = 1;
+const origUpdateUI = updateUI;
+
+document.getElementById('btn-start').addEventListener('click', startGame);
+
+document.addEventListener('keydown', e => {
+  if (state !== 'playing') return;
+
+  if (e.key === 'p' || e.key === 'P') {
+    if (state === 'playing') {
+      state = 'paused';
+      clearInterval(gameLoop);
+      const overlay = document.getElementById('overlay');
+      document.getElementById('overlay-title').textContent = '一時停止';
+      document.getElementById('overlay-msg').textContent = 'Pキーで再開';
+      overlay.style.display = 'flex';
+      overlay.style.width  = canvas.offsetWidth  + 'px';
+      overlay.style.height = canvas.offsetHeight + 'px';
+      overlay.style.top    = canvas.offsetTop + 'px';
+      overlay.style.left   = canvas.offsetLeft + 'px';
+    }
+    return;
+  }
+
+  switch (e.key) {
+    case 'ArrowLeft':
+      if (!collides(piece, -1)) { piece.x--; draw(); }
+      break;
+    case 'ArrowRight':
+      if (!collides(piece, 1))  { piece.x++; draw(); }
+      break;
+    case 'ArrowDown':
+      if (!collides(piece, 0, 1)) { piece.y++; score++; updateUI(); draw(); }
+      break;
+    case 'ArrowUp': {
+      const r = rotate(piece.shape);
+      if (!collides(piece, 0, 0, r)) { piece.shape = r; draw(); }
+      break;
+    }
+    case ' ':
+      e.preventDefault();
+      while (!collides(piece, 0, 1)) { piece.y++; score += 2; }
+      updateUI();
+      step();
+      break;
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'P' || e.key === 'p') {
+    if (state === 'paused') {
+      state = 'playing';
+      document.getElementById('overlay').style.display = 'none';
+      gameLoop = setInterval(step, Math.max(100, 800 - (level - 1) * 70));
+    }
+  }
+});
+
+// Initial overlay sizing
+window.addEventListener('load', () => {
+  const overlay = document.getElementById('overlay');
+  overlay.style.display = 'flex';
+  overlay.style.width  = canvas.offsetWidth  + 'px';
+  overlay.style.height = canvas.offsetHeight + 'px';
+  overlay.style.top    = canvas.offsetTop + 'px';
+  overlay.style.left   = canvas.offsetLeft + 'px';
+});
+</script>
+</body>
+</html>
